@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>AE Visit Location</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, "Noto Sans Thai", "Sarabun", sans-serif; background: #F3F6F3; color: #222; }
+  .top { background: #1E5128; color: #fff; padding: 16px 18px; font-weight: 700; font-size: 17px; }
+  .wrap { padding: 20px 18px; }
+  .card { background: #fff; border-radius: 14px; padding: 22px 18px; text-align: center; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .ico { width: 72px; height: 72px; border-radius: 50%; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; }
+  .ico.wait { background: #EEF6EE; }
+  .ico.ok { background: #1E5128; }
+  .ico.err { background: #B23B3B; }
+  .ico svg { width: 36px; height: 36px; }
+  h1 { font-size: 18px; margin: 0 0 8px; }
+  p { margin: 6px 0; font-size: 14px; line-height: 1.5; color: #555; }
+  .co { font-weight: 700; color: #222; font-size: 15px; }
+  .acc { font-size: 12px; color: #8C8C8C; }
+  .spin { width: 36px; height: 36px; border: 4px solid #CFE6D3; border-top-color: #1E5128; border-radius: 50%; animation: s 1s linear infinite; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  button { margin-top: 16px; width: 100%; padding: 13px; border: 0; border-radius: 10px; font-size: 15px; font-weight: 700; background: #1E5128; color: #fff; }
+  button.sec { background: #E8EDE8; color: #1E4D2B; }
+  .hide { display: none; }
+  .small { font-size: 12px; color: #8C8C8C; margin-top: 14px; }
+</style>
+</head>
+<body>
+<div class="top">AE Visit Location</div>
+<div class="wrap">
+  <div class="card">
+    <div id="ico" class="ico wait"><div class="spin"></div></div>
+    <h1 id="title">กำลังอ่านตำแหน่งจากเครื่อง</h1>
+    <p id="msg">กรุณาอนุญาตให้ LINE เข้าถึงตำแหน่ง หากมีหน้าต่างถาม</p>
+    <p id="co" class="co hide"></p>
+    <p id="acc" class="acc hide"></p>
+    <button id="btnRetry" class="hide">ลองใหม่อีกครั้ง</button>
+    <button id="btnClose" class="sec hide">ปิดหน้านี้</button>
+  </div>
+  <div class="small">ระบบอ่านพิกัดจาก GPS ของเครื่องโดยตรง ไม่มีการแก้ไขตำแหน่งด้วยตนเอง</div>
+</div>
+
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+(function () {
+  var LIFF_ID = '2013374328-XiLtEQp6';
+  var SAVE_URL = 'https://tinderbox-implode-movie.ngrok-free.dev/webhook/liff-location-save';
+
+  var $ = function (id) { return document.getElementById(id); };
+  var ico = $('ico'), title = $('title'), msg = $('msg'), co = $('co'), acc = $('acc'), btnRetry = $('btnRetry'), btnClose = $('btnClose');
+  var SVG_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
+  var SVG_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+
+  function show(state, t, m, extra) {
+    ico.className = 'ico ' + state;
+    ico.innerHTML = state === 'wait' ? '<div class="spin"></div>' : state === 'ok' ? SVG_OK : SVG_ERR;
+    title.textContent = t; msg.textContent = m || '';
+    co.className = 'co' + (extra && extra.company ? '' : ' hide'); co.textContent = extra && extra.company ? extra.company : '';
+    acc.className = 'acc' + (extra && extra.acc ? '' : ' hide'); acc.textContent = extra && extra.acc ? extra.acc : '';
+    btnRetry.className = state === 'err' ? '' : 'hide';
+    btnClose.className = state === 'wait' ? 'sec hide' : 'sec';
+  }
+
+  function closeWin() { try { if (liff.isInClient()) liff.closeWindow(); else window.close(); } catch (e) {} }
+  btnClose.onclick = closeWin;
+  btnRetry.onclick = function () { run(); };
+
+  function getVisitId() {
+    var q = new URLSearchParams(window.location.search);
+    var v = q.get('visit');
+    if (!v && q.get('liff.state')) { try { v = new URLSearchParams(decodeURIComponent(q.get('liff.state')).replace(/^\?/, '')).get('visit'); } catch (e) {} }
+    return v && /^\d+$/.test(v) ? v : null;
+  }
+
+  function getPosition() {
+    return new Promise(function (resolve, reject) {
+      if (!navigator.geolocation) return reject({ code: 0, message: 'no-geolocation' });
+      navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+    });
+  }
+
+  function geoErrorText(err) {
+    if (!err) return 'อ่านตำแหน่งไม่สำเร็จ';
+    if (err.code === 1) return 'ไม่ได้รับอนุญาตให้เข้าถึงตำแหน่ง กรุณาเปิดสิทธิ์ตำแหน่งให้แอป LINE ในตั้งค่าเครื่อง แล้วกดลองใหม่';
+    if (err.code === 2) return 'เครื่องยังหาตำแหน่งไม่ได้ กรุณาเปิด GPS/ตำแหน่ง แล้วลองใหม่ในที่โล่ง';
+    if (err.code === 3) return 'หาตำแหน่งนานเกินไป กรุณาลองใหม่อีกครั้ง';
+    return 'เครื่องนี้ไม่รองรับการอ่านตำแหน่ง';
+  }
+
+  function run() {
+    var visitId = getVisitId();
+    if (!visitId) return show('err', 'ไม่พบเลขที่รายการ', 'กรุณาเปิดหน้านี้จากปุ่มในรายการ "นัดวันนี้" ในแชทเท่านั้น');
+    show('wait', 'กำลังอ่านตำแหน่งจากเครื่อง', 'กรุณาอนุญาตให้ LINE เข้าถึงตำแหน่ง หากมีหน้าต่างถาม');
+    getPosition().then(function (pos) {
+      var c = pos.coords;
+      show('wait', 'กำลังบันทึก', 'ได้ตำแหน่งแล้ว กำลังแนบกับรายการเลขที่ ' + visitId, { acc: 'ความแม่นประมาณ ' + Math.round(c.accuracy) + ' เมตร' });
+      var idToken = liff.getIDToken();
+      if (!idToken) return show('err', 'ยืนยันตัวตนไม่สำเร็จ', 'กรุณาปิดหน้านี้แล้วเปิดจากปุ่มในแชทใหม่อีกครั้ง');
+      return fetch(SAVE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': '1' },
+        body: JSON.stringify({ idToken: idToken, visit_id: Number(visitId), lat: c.latitude, lng: c.longitude, accuracy: c.accuracy, ts: Date.now() })
+      }).then(function (r) { return r.json().catch(function () { return { ok: false, message: 'เซิร์ฟเวอร์ตอบกลับไม่ถูกต้อง' }; }); })
+        .then(function (res) {
+          if (res && res.ok) {
+            show('ok', 'บันทึกตำแหน่งเรียบร้อย', 'ระบบแนบตำแหน่งกับรายการเลขที่ ' + visitId + ' ในระบบ Visiting Report แล้ว',
+              { company: res.company_name || '', acc: 'ความแม่นประมาณ ' + Math.round(c.accuracy) + ' เมตร' });
+            // ส่งข้อความสั้นในนาม AE เข้าแชท (scope chat_message.write) → บอทได้ webhook แล้ว reply การ์ดนัดวันนี้ฉบับอัปเดตกลับ "ฟรี" ไม่กินโควตา push
+            // ถ้า AE ไม่ได้อนุญาต scope นี้ / เปิดนอก LINE → ข้ามเงียบๆ ผลยังบันทึกแล้วเหมือนเดิม
+            var note = '📍 บันทึกตำแหน่งแล้ว · ' + (res.company_name || 'รายการเลขที่ ' + visitId) + ' (เลขที่ ' + visitId + ')';
+            var sent = (liff.isInClient() ? liff.sendMessages([{ type: 'text', text: note }]) : Promise.resolve()).catch(function () {});
+            sent.then(function () { setTimeout(closeWin, 1500); });
+          } else {
+            show('err', 'บันทึกไม่สำเร็จ', (res && res.message) || 'ไม่สามารถบันทึกได้ กรุณาลองใหม่');
+          }
+        });
+    }).catch(function (err) {
+      show('err', 'อ่านตำแหน่งไม่สำเร็จ', geoErrorText(err));
+    });
+  }
+
+  if (!LIFF_ID || LIFF_ID.indexOf('__') === 0) {
+    show('err', 'ยังไม่ได้ตั้งค่า LIFF ID', 'ผู้ดูแลระบบต้องใส่ LIFF_ID ใน .env แล้วสร้าง workflow ใหม่');
+  } else {
+    liff.init({ liffId: LIFF_ID }).then(function () {
+      if (!liff.isLoggedIn()) { liff.login({ redirectUri: window.location.href }); return; }
+      run();
+    }).catch(function (e) {
+      show('err', 'เปิดหน้าไม่สำเร็จ', 'เริ่มต้น LIFF ไม่ได้: ' + (e && e.message ? e.message : e));
+    });
+  }
+})();
+</script>
+</body>
+</html>
