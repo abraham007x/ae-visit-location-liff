@@ -95,7 +95,7 @@
     show('wait', 'กำลังอ่านตำแหน่งจากเครื่อง', 'กรุณาอนุญาตให้ LINE เข้าถึงตำแหน่ง หากมีหน้าต่างถาม');
     getPosition().then(function (pos) {
       var c = pos.coords;
-      show('wait', 'กำลังบันทึก', 'ได้ตำแหน่งแล้ว กำลังแนบกับรายการเลขที่ ' + visitId, { acc: 'ความแม่นประมาณ ' + Math.round(c.accuracy) + ' เมตร' });
+      show('wait', 'กำลังบันทึก', 'ได้ตำแหน่งแล้ว กำลังแนบกับรายการเลขที่ ' + visitId, {});
       var idToken = liff.getIDToken();
       if (!idToken) return show('err', 'ยืนยันตัวตนไม่สำเร็จ', 'กรุณาปิดหน้านี้แล้วเปิดจากปุ่มในแชทใหม่อีกครั้ง');
       return fetch(SAVE_URL, {
@@ -106,7 +106,7 @@
         .then(function (res) {
           if (res && res.ok) {
             show('ok', 'บันทึกตำแหน่งเรียบร้อย', 'ระบบแนบตำแหน่งกับรายการเลขที่ ' + visitId + ' ในระบบ Visiting Report แล้ว',
-              { company: res.company_name || '', acc: 'ความแม่นประมาณ ' + Math.round(c.accuracy) + ' เมตร' });
+              { company: res.company_name || '' }); // ไม่โชว์ความแม่นให้ AE (23/12/2026) ค่ายังส่งเก็บใน DB
             // ส่งข้อความสั้นในนาม AE เข้าแชท (scope chat_message.write) → บอทได้ webhook แล้ว reply การ์ดนัดวันนี้ฉบับอัปเดตกลับ "ฟรี" ไม่กินโควตา push
             // ถ้า AE ไม่ได้อนุญาต scope นี้ / เปิดนอก LINE → ข้ามเงียบๆ ผลยังบันทึกแล้วเหมือนเดิม
             var note = '📍 บันทึกตำแหน่งแล้ว · ' + (res.company_name || 'รายการเลขที่ ' + visitId) + ' (เลขที่ ' + visitId + ')';
